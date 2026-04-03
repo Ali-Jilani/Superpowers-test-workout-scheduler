@@ -78,3 +78,22 @@ def format_workout_description(workout):
         f"COOL-DOWN\n"
         f"{workout['cool_down']}"
     )
+
+
+# ── Validation ─────────────────────────────────────────────────
+
+REQUIRED_WORKOUT_FIELDS = {"date", "title", "focus", "duration_minutes", "warm_up", "exercises", "cool_down", "description"}
+REQUIRED_EXERCISE_FIELDS = {"name", "sets", "reps", "rest_seconds"}
+
+
+def validate_workouts(workouts):
+    if not isinstance(workouts, list):
+        raise ValueError(f"Expected a list of workouts, got {type(workouts).__name__}")
+    for i, w in enumerate(workouts):
+        missing = REQUIRED_WORKOUT_FIELDS - set(w.keys())
+        if missing:
+            raise ValueError(f"Workout {i} missing required fields: {missing}")
+        for j, ex in enumerate(w.get("exercises", [])):
+            ex_missing = REQUIRED_EXERCISE_FIELDS - set(ex.keys())
+            if ex_missing:
+                raise ValueError(f"Workout {i}, exercise {j} missing required fields: {ex_missing}")

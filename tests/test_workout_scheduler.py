@@ -1,6 +1,7 @@
 # tests/test_workout_scheduler.py
 import datetime
-from workout_scheduler import parse_args, get_target_month, format_workout_description
+import pytest
+from workout_scheduler import parse_args, get_target_month, format_workout_description, validate_workouts
 
 
 def test_parse_args_default_next_month():
@@ -58,3 +59,30 @@ def test_format_workout_description():
     assert "2. Mountain Climbers - 3 sets x 20 reps (20s rest)" in result
     assert "COOL-DOWN" in result
     assert "2 min deep breathing, child's pose" in result
+
+
+def test_validate_workouts_valid():
+    workouts = [
+        {
+            "date": "2026-05-01",
+            "title": "HIIT Core Blast",
+            "focus": "hiit_core",
+            "duration_minutes": 15,
+            "warm_up": "Jog in place",
+            "exercises": [{"name": "Burpees", "sets": 3, "reps": "10", "rest_seconds": 30}],
+            "cool_down": "Stretch",
+            "description": "Core session.",
+        }
+    ]
+    validate_workouts(workouts)  # should not raise
+
+
+def test_validate_workouts_missing_field():
+    workouts = [{"date": "2026-05-01", "title": "Test"}]  # missing fields
+    with pytest.raises(ValueError, match="missing required fields"):
+        validate_workouts(workouts)
+
+
+def test_validate_workouts_not_a_list():
+    with pytest.raises(ValueError, match="Expected a list"):
+        validate_workouts({"date": "2026-05-01"})
