@@ -1,7 +1,7 @@
 # tests/test_workout_scheduler.py
 import datetime
 import pytest
-from workout_scheduler import parse_args, get_target_month, format_workout_description, validate_workouts
+from workout_scheduler import parse_args, get_target_month, format_workout_description, validate_workouts, build_event_body
 
 
 def test_parse_args_default_next_month():
@@ -86,3 +86,22 @@ def test_validate_workouts_missing_field():
 def test_validate_workouts_not_a_list():
     with pytest.raises(ValueError, match="Expected a list"):
         validate_workouts({"date": "2026-05-01"})
+
+
+def test_build_event_body():
+    workout = {
+        "date": "2026-05-01",
+        "title": "HIIT Core Blast",
+        "focus": "hiit_core",
+        "duration_minutes": 15,
+        "warm_up": "Jog in place",
+        "exercises": [{"name": "Burpees", "sets": 3, "reps": "10", "rest_seconds": 30}],
+        "cool_down": "Stretch",
+        "description": "Core session.",
+    }
+    event = build_event_body(workout)
+    assert event["summary"] == "Workout: HIIT Core Blast -SP"
+    assert event["start"]["dateTime"] == "2026-05-01T17:15:00"
+    assert event["end"]["dateTime"] == "2026-05-01T17:30:00"
+    assert event["colorId"] == "2"
+    assert "WARM-UP" in event["description"]

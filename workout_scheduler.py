@@ -212,3 +212,90 @@ def get_calendar_service():
             f.write(creds.to_json())
 
     return build("calendar", "v3", credentials=creds)
+
+
+def build_event_body(workout):
+    date_str = workout["date"]
+    hours, minutes = map(int, WORK_END_TIME.split(":"))
+    start_hour = hours
+    start_minute = minutes + WORKOUT_START_OFFSET_MIN
+    if start_minute >= 60:
+        start_hour += start_minute // 60
+        start_minute = start_minute % 60
+
+    start_time = f"{date_str}T{start_hour:02d}:{start_minute:02d}:00"
+
+    end_dt = datetime.datetime.fromisoformat(start_time) + datetime.timedelta(minutes=workout["duration_minutes"])
+    end_time = end_dt.strftime("%Y-%m-%dT%H:%M:%S")
+
+    local_tz = datetime.datetime.now().astimezone().tzinfo
+    tz_name = str(local_tz)
+
+    return {
+        "summary": f"{EVENT_TITLE_PREFIX}{workout['title']}{EVENT_TITLE_SUFFIX}",
+        "start": {"dateTime": start_time, "timeZone": tz_name},
+        "end": {"dateTime": end_time, "timeZone": tz_name},
+        "description": format_workout_description(workout),
+        "colorId": CALENDAR_EVENT_COLOR,
+    }
+
+
+def get_existing_workout_dates(service, first_day, last_day):
+    local_tz = datetime.datetime.now().astimezone().tzinfo
+    tz_name = str(local_tz)
+    time_min = f"{first_day.isoformat()}T00:00:00"
+    time_max = f"{last_day.isoformat()}T23:59:59"
+
+    existing_dates = set()
+    page_token = None
+    while True:
+        events_result = service.events().list(
+            calendarId=CALENDAR_ID,
+            timeMin=f"{time_min}+00:00" if "+" not in time_min else time_min,
+            timeMax=f"{time_max}+00:00" if "+" not in time_max else time_max,
+            singleEvents=True,
+            orderBy="startTime",
+            q=EVENT_TITLE_PREFIX,
+            pageToken=page_token,
+        ).execute()
+        for event in events_result.get("items", []):
+            summary = event.get("summary", "")
+            if summary.startswith(EVENT_TITLE_PREFIX):
+                start = event["start"].get("dateTime", event["start"].get("date", ""))
+                date_part = start[:10]
+                existing_dates.add(date_part)
+        page_token = events_result.get("nextPageToken")
+        if not page_token:
+            break
+    return existing_dates
+
+
+def schedule_workouts(service, workouts):
+    first_date = workouts[0]["date"]
+    last_date = workouts[-1]["date"]
+    first_day = datetime.date.fromisoformat(first_date)
+    last_day = datetime.date.fromisoformat(last_date)
+
+    print(f"Checking for existing workout events in {first_date} to {last_date}...")
+    existing = get_existing_workout_dates(service, first_day, last_day)
+
+    scheduled = 0
+    skipped = 0
+    failed = 0
+
+    for workout in workouts:
+        if workout["date"] in existing:
+            skipped += 1
+            continue
+        event_body = build_event_body(workout)
+        try:
+            service.events().insert(calendarId=CALENDAR_ID, body=event_body).execute()
+            scheduled += 1
+            print(f"  Created: {event_body['summary']} on {workout['date']}")
+        except Exception as e:
+            failed += 1
+            print(f"  WARNING: Failed to create event for {workout['date']}: {e}", file=sys.stderr)
+
+    print(f"\nScheduled {scheduled} workouts for {first_date[:7]} ({skipped} already existed, skipped)")
+    if failed:
+        print(f"  {failed} events failed to create — see warnings above.")
