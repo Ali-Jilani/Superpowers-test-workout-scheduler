@@ -97,3 +97,73 @@ def validate_workouts(workouts):
             ex_missing = REQUIRED_EXERCISE_FIELDS - set(ex.keys())
             if ex_missing:
                 raise ValueError(f"Workout {i}, exercise {j} missing required fields: {ex_missing}")
+
+
+# ── Workout Generation (Claude API) ───────────────────────────
+
+import anthropic
+
+
+def generate_workouts(month_str, num_days):
+    year, month = map(int, month_str.split("-"))
+
+    day_plans = []
+    for day in range(1, num_days + 1):
+        d = datetime.date(year, month, day)
+        weekday = d.weekday()
+        day_plans.append(f"  - {d.isoformat()} ({d.strftime('%A')}): {WEEKLY_SPLIT[weekday]}")
+    day_plan_text = "\n".join(day_plans)
+
+    prompt = f"""Generate a complete month of personalized bodyweight workouts as a JSON array.
+
+USER PROFILE:
+- Age: {USER_PROFILE['age']}, Sex: {USER_PROFILE['sex']}
+- Height: {USER_PROFILE['height_cm']} cm, Weight: {USER_PROFILE['weight_lbs']} lbs
+- Goals: {', '.join(USER_PROFILE['goals'])}
+- Equipment: {USER_PROFILE['equipment']}
+- Workout duration: {USER_PROFILE['workout_duration_min']}-{USER_PROFILE['workout_duration_max']} minutes per session
+
+SCHEDULE ({num_days} days):
+{day_plan_text}
+
+REQUIREMENTS:
+- Each workout must follow its assigned focus for that day of the week
+- Vary exercises across the month — avoid repeating the same workout on same-focus days
+- Each workout must include warm-up, 4-6 exercises, and cool-down
+- HIIT + Core days: emphasize fat-burning and abdominal exercises (burpees, mountain climbers, plank variations, bicycle crunches, high knees, flutter kicks, etc.)
+- Flexibility + Mobility days: dynamic stretching, yoga-inspired flows, hip openers, hamstring stretches, spinal twists
+- Full-body Combo (Saturday): mix of HIIT and flexibility
+- Active Recovery (Sunday): gentle stretching and yoga
+
+OUTPUT FORMAT — respond with ONLY a JSON array, no other text:
+[
+  {{
+    "date": "YYYY-MM-DD",
+    "title": "Short Workout Title",
+    "focus": "hiit_core|flexibility_mobility|full_body_combo|active_recovery",
+    "duration_minutes": 10-20,
+    "warm_up": "description of 1-2 min warm-up",
+    "exercises": [
+      {{"name": "Exercise Name", "sets": 3, "reps": "10", "rest_seconds": 30}}
+    ],
+    "cool_down": "description of 1-2 min cool-down",
+    "description": "One sentence describing the session."
+  }}
+]"""
+
+    client = anthropic.Anthropic()
+    message = client.messages.create(
+        model="claude-sonnet-4-20250514",
+        max_tokens=8000,
+        messages=[{"role": "user", "content": prompt}],
+    )
+
+    raw = message.content[0].text
+    try:
+        workouts = json.loads(raw)
+    except json.JSONDecodeError as e:
+        print(f"ERROR: Claude returned invalid JSON.\n{e}\n\nRaw response:\n{raw[:500]}", file=sys.stderr)
+        sys.exit(1)
+
+    validate_workouts(workouts)
+    return workouts
