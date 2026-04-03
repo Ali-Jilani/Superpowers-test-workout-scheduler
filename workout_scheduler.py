@@ -167,3 +167,48 @@ OUTPUT FORMAT — respond with ONLY a JSON array, no other text:
 
     validate_workouts(workouts)
     return workouts
+
+
+# ── Google Calendar ────────────────────────────────────────────
+
+import os
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+
+SCOPES = ["https://www.googleapis.com/auth/calendar"]
+
+
+def get_calendar_service():
+    creds = None
+    token_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "token.json")
+    creds_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "credentials.json")
+
+    if not os.path.exists(creds_path):
+        print(
+            "ERROR: credentials.json not found.\n\n"
+            "Setup instructions:\n"
+            "1. Go to https://console.cloud.google.com/\n"
+            "2. Create a new project (or select existing)\n"
+            "3. Enable the Google Calendar API\n"
+            "4. Go to Credentials → Create Credentials → OAuth client ID\n"
+            "5. Choose 'Desktop app' as application type\n"
+            "6. Download the JSON and save it as 'credentials.json' in this directory",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    if os.path.exists(token_path):
+        creds = Credentials.from_authorized_user_file(token_path, SCOPES)
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+        else:
+            flow = InstalledAppFlow.from_client_secrets_file(creds_path, SCOPES)
+            creds = flow.run_local_server(port=0)
+        with open(token_path, "w") as f:
+            f.write(creds.to_json())
+
+    return build("calendar", "v3", credentials=creds)
