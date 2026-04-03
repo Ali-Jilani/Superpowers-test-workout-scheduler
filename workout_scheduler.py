@@ -5,6 +5,7 @@ import calendar
 import datetime
 import json
 import sys
+import time
 
 # ── Configuration ──────────────────────────────────────────────
 
@@ -229,6 +230,59 @@ def get_calendar_service():
     return build("calendar", "v3", credentials=creds)
 
 
+def _get_iana_timezone():
+    """Get the IANA timezone name (e.g. 'America/New_York') for the local system."""
+    try:
+        # Python 3.9+
+        from zoneinfo import ZoneInfo
+        import importlib.resources
+    except ImportError:
+        pass
+
+    # Try tzlocal if available
+    try:
+        from tzlocal import get_localzone
+        return str(get_localzone())
+    except ImportError:
+        pass
+
+    # Try reading from Windows registry
+    import winreg
+    WINDOWS_TO_IANA = {
+        "Eastern Standard Time": "America/New_York",
+        "Central Standard Time": "America/Chicago",
+        "Mountain Standard Time": "America/Denver",
+        "Pacific Standard Time": "America/Los_Angeles",
+        "Alaska Standard Time": "America/Anchorage",
+        "Hawaiian Standard Time": "Pacific/Honolulu",
+        "Atlantic Standard Time": "America/Halifax",
+        "Newfoundland Standard Time": "America/St_Johns",
+        "GMT Standard Time": "Europe/London",
+        "W. Europe Standard Time": "Europe/Berlin",
+        "Central European Standard Time": "Europe/Warsaw",
+        "Romance Standard Time": "Europe/Paris",
+        "AUS Eastern Standard Time": "Australia/Sydney",
+        "Tokyo Standard Time": "Asia/Tokyo",
+        "China Standard Time": "Asia/Shanghai",
+        "India Standard Time": "Asia/Kolkata",
+    }
+    try:
+        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                             r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation")
+        win_tz = winreg.QueryValueEx(key, "TimeZoneKeyName")[0]
+        winreg.CloseKey(key)
+        if win_tz in WINDOWS_TO_IANA:
+            return WINDOWS_TO_IANA[win_tz]
+    except Exception:
+        pass
+
+    # Fallback
+    return "America/New_York"
+
+
+LOCAL_TIMEZONE = _get_iana_timezone()
+
+
 def build_event_body(workout):
     date_str = workout["date"]
     hours, minutes = map(int, WORK_END_TIME.split(":"))
@@ -243,21 +297,16 @@ def build_event_body(workout):
     end_dt = datetime.datetime.fromisoformat(start_time) + datetime.timedelta(minutes=workout["duration_minutes"])
     end_time = end_dt.strftime("%Y-%m-%dT%H:%M:%S")
 
-    local_tz = datetime.datetime.now().astimezone().tzinfo
-    tz_name = str(local_tz)
-
     return {
         "summary": f"{EVENT_TITLE_PREFIX}{workout['title']}{EVENT_TITLE_SUFFIX}",
-        "start": {"dateTime": start_time, "timeZone": tz_name},
-        "end": {"dateTime": end_time, "timeZone": tz_name},
+        "start": {"dateTime": start_time, "timeZone": LOCAL_TIMEZONE},
+        "end": {"dateTime": end_time, "timeZone": LOCAL_TIMEZONE},
         "description": format_workout_description(workout),
         "colorId": CALENDAR_EVENT_COLOR,
     }
 
 
 def get_existing_workout_dates(service, first_day, last_day):
-    local_tz = datetime.datetime.now().astimezone().tzinfo
-    tz_name = str(local_tz)
     time_min = f"{first_day.isoformat()}T00:00:00"
     time_max = f"{last_day.isoformat()}T23:59:59"
 
@@ -307,6 +356,7 @@ def schedule_workouts(service, workouts):
             service.events().insert(calendarId=CALENDAR_ID, body=event_body).execute()
             scheduled += 1
             print(f"  Created: {event_body['summary']} on {workout['date']}")
+            time.sleep(0.5)  # avoid Google Calendar rate limits
         except Exception as e:
             failed += 1
             print(f"  WARNING: Failed to create event for {workout['date']}: {e}", file=sys.stderr)
