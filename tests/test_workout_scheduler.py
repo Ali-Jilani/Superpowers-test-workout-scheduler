@@ -1,6 +1,6 @@
 # tests/test_workout_scheduler.py
 import datetime
-from workout_scheduler import parse_args, get_target_month
+from workout_scheduler import parse_args, get_target_month, format_workout_description
 
 
 def test_parse_args_default_next_month():
@@ -34,3 +34,27 @@ def test_get_target_month_february():
     assert first == datetime.date(2026, 2, 1)
     assert last == datetime.date(2026, 2, 28)
     assert num_days == 28
+
+
+def test_format_workout_description():
+    workout = {
+        "title": "HIIT Core Blast",
+        "focus": "hiit_core",
+        "duration_minutes": 15,
+        "warm_up": "2 min light jogging in place, arm circles",
+        "exercises": [
+            {"name": "Burpees", "sets": 3, "reps": "10", "rest_seconds": 30},
+            {"name": "Mountain Climbers", "sets": 3, "reps": "20", "rest_seconds": 20},
+        ],
+        "cool_down": "2 min deep breathing, child's pose",
+        "description": "High-intensity core session.",
+    }
+    result = format_workout_description(workout)
+    assert "Focus: hiit_core" in result
+    assert "Duration: 15 minutes" in result
+    assert "WARM-UP" in result
+    assert "2 min light jogging in place, arm circles" in result
+    assert "1. Burpees - 3 sets x 10 reps (30s rest)" in result
+    assert "2. Mountain Climbers - 3 sets x 20 reps (20s rest)" in result
+    assert "COOL-DOWN" in result
+    assert "2 min deep breathing, child's pose" in result

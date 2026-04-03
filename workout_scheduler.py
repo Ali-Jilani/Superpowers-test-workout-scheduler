@@ -56,3 +56,25 @@ def get_target_month(month_str):
     first = datetime.date(year, month, 1)
     last = datetime.date(year, month, num_days)
     return first, last, num_days
+
+
+# ── Formatting ─────────────────────────────────────────────────
+
+def format_workout_description(workout):
+    exercises_lines = []
+    for i, ex in enumerate(workout["exercises"], 1):
+        exercises_lines.append(f"{i}. {ex['name']} - {ex['sets']} sets x {ex['reps']} reps ({ex['rest_seconds']}s rest)")
+
+    return (
+        f"Focus: {workout['focus']}\n"
+        f"Duration: {workout['duration_minutes']} minutes\n"
+        f"\n"
+        f"WARM-UP\n"
+        f"{workout['warm_up']}\n"
+        f"\n"
+        f"EXERCISES\n"
+        + "\n".join(exercises_lines) + "\n"
+        f"\n"
+        f"COOL-DOWN\n"
+        f"{workout['cool_down']}"
+    )
