@@ -299,3 +299,23 @@ def schedule_workouts(service, workouts):
     print(f"\nScheduled {scheduled} workouts for {first_date[:7]} ({skipped} already existed, skipped)")
     if failed:
         print(f"  {failed} events failed to create — see warnings above.")
+
+
+# ── Main ───────────────────────────────────────────────────────
+
+def main():
+    args = parse_args()
+    month_str = args.month
+
+    first, last, num_days = get_target_month(month_str)
+    print(f"Generating {num_days} workouts for {month_str}...")
+
+    workouts = generate_workouts(month_str, num_days)
+    print(f"Generated {len(workouts)} workouts via Claude API.")
+
+    service = get_calendar_service()
+    schedule_workouts(service, workouts)
+
+
+if __name__ == "__main__":
+    main()
